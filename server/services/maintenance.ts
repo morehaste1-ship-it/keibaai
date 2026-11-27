@@ -9,6 +9,7 @@
 import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
+import { backupOriginalBytes } from './db-backup';
 
 export const MIN_FREE_BYTES = 2 * 1024 ** 3;
 export const CACHE_KEEP_DAYS = 7;
@@ -49,11 +50,12 @@ export function dbShrinkProblem(dbPath: string, backupDir: string): string | nul
     if (!fs.existsSync(backupDir)) return null;
     const latest = fs
       .readdirSync(backupDir)
-      .filter((f) => /^keiba-\d{8}\.sqlite$/.test(f))
-      .sort()
+      .filter((f) => /^keiba-\d{8}\.sqlite(\.gz)?$/.test(f))
+      .sort((a, b) => a.slice(6, 14).localeCompare(b.slice(6, 14)) || a.length - b.length)
       .pop();
     if (!latest) return null;
-    const backupBytes = fs.statSync(path.join(backupDir, latest)).size;
+    // 圧縮したバックアップ（.gz）は、圧縮前の大きさで比べる（圧縮後の大きさで比べると、正常でも止まってしまう）
+    const backupBytes = backupOriginalBytes(path.join(backupDir, latest)) ?? 0;
     if (backupBytes < DB_CHECK_MIN_BACKUP) return null;
     const size = (f: string) => (fs.existsSync(f) ? fs.statSync(f).size : 0);
     const current = size(dbPath) + size(`${dbPath}-wal`);

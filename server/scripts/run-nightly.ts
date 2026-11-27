@@ -79,7 +79,9 @@ async function main(): Promise<void> {
     // その夜の書き込みを始める前に DB をバックアップする（直近7日分を残す）
     try {
       const b = await backupDatabase(db);
-      console.log(`[Backup] ${b.file}（${Math.round(b.bytes / 1024)}KB）${b.removed.length > 0 ? ` 古いものを削除: ${b.removed.join(', ')}` : ''}`);
+      console.log(
+        `[Backup] ${b.file}（圧縮後 ${Math.round(b.bytes / 1024)}KB・元 ${Math.round(b.rawBytes / 1024)}KB）${b.removed.length > 0 ? ` 古いものを削除: ${b.removed.join(', ')}` : ''}`,
+      );
       const o = uploadOffsite(b.file);
       console.log(`[Backup] Google ドライブ: ${o.message}`);
     } catch (err: any) {
