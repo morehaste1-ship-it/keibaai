@@ -234,6 +234,15 @@ export function parseWin5RaceIds(html: string): string[] {
   return ids.length === 5 ? ids : [];
 }
 
+/**
+ * 地方競馬の会場コード（netkeiba のレースIDの5〜6桁目）。2026-11-28 に開催一覧で確かめたもの。
+ * ばんえい（帯広）は平地と別物のため扱わない
+ */
+export const NAR_VENUES: Record<string, string> = {
+  '30': '門別', '35': '盛岡', '36': '水沢', '42': '浦和', '43': '船橋', '44': '大井', '45': '川崎',
+  '46': '金沢', '47': '笠松', '48': '名古屋', '50': '園田',
+};
+
 /** 騎手成績ページの1行（1騎乗分） */
 export interface JockeyPageRow {
   raceId: string;
@@ -418,7 +427,8 @@ export class NetkeibaSource implements RaceDataSource {
     const raceName = rawName.replace(/(出馬表|結果|払戻).*$/, '').trim();
 
     // 芝・ダ・障と距離（例: 「芝1600m」「ダ1300m」）
-    const courseMatch = html.match(/(芝|ダ|障)(\d{4})m/);
+    // 地方競馬には 800m・900m のレースがあるため3桁も読む（JRA は1000m以上）
+    const courseMatch = html.match(/(芝|ダ|障)(\d{3,4})m/);
     if (!courseMatch) {
       throw new SourceParseError('結果ページの距離・馬場種別が取得できません');
     }
@@ -551,6 +561,30 @@ export class NetkeibaSource implements RaceDataSource {
     const trifecta = parseTrifectaPayouts(page.text);
     if (trifecta.length === 0) throw new SourceParseError('3連単の払戻が見つかりません（未確定の可能性）');
     return { result, trifecta, payouts: parseAllPayouts(page.text) };
+  }
+
+  /**
+   * 地方競馬（nar.netkeiba.com）の、その日の開催一覧のレースID（12桁。5〜6桁目が会場コード）。
+   * 地方の一覧はブラウザ部品を使わずに読める。開催が無ければ空の配列。date は YYYYMMDD
+   */
+  async fetchNarRaceIds(date: string): Promise<string[]> {
+    if (!/^\d{8}$/.test(date)) throw new Error(`日付が不正です: ${date}`);
+    const page = await this.fetcher.get(`https://nar.netkeiba.com/top/race_list_sub.html?kaisai_date=${date}`, { noStore: true });
+    if (page.status !== 200) throw new Error(`地方競馬の開催一覧が取得できません (HTTP ${page.status})`);
+    return [...new Set([...page.text.matchAll(/race_id=(\d{12})/g)].map((m) => m[1]))].sort();
+  }
+
+  /**
+   * 地方競馬の確定した結果（着順・全券種の払戻）。JRA と同じ形のページなので、読み取りは JRA と同じものを使う
+   */
+  async fetchNarRaceOutcome(raceId: string): Promise<{ result: RaceResultPage; payouts: Partial<Record<BetType, Payout[]>> }> {
+    if (!/^\d{12}$/.test(raceId)) throw new Error(`レースIDが不正です: ${raceId}`);
+    const page = await this.fetcher.get(`https://nar.netkeiba.com/race/result.html?race_id=${raceId}`, { noStore: true });
+    if (page.status !== 200) throw new Error(`Failed to fetch race result (HTTP ${page.status})`);
+    const result = this.parseRaceResult(page.text, raceId);
+    const payouts = parseAllPayouts(page.text);
+    if (!payouts.tansho || payouts.tansho.length === 0) throw new SourceParseError('払戻が見つかりません（中止・未確定の可能性）');
+    return { result, payouts };
   }
 
   /**

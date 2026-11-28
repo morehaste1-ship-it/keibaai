@@ -23,7 +23,9 @@
     "residual": "tsx server/scripts/check-residual.ts",
     "combo-adjust": "tsx server/scripts/check-combo-adjust.ts",
     "history-backfill": "tsx server/scripts/run-history-backfill.ts",
-    "check-bets": "tsx server/scripts/check-bets.ts"
+    "check-bets": "tsx server/scripts/check-bets.ts",
+    "nar-results": "tsx server/scripts/run-nar-results.ts",
+    "nar-market": "tsx server/scripts/check-nar-market.ts"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
